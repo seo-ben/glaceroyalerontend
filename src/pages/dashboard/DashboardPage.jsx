@@ -57,8 +57,7 @@ export default function DashboardPage() {
   const { data: topProducts } = useQuery({
     queryKey: ['top-products-today', activeTab],
     queryFn:  () => reportsApi.topProducts({
-      from:  format(new Date(), 'yyyy-MM-dd'),
-      to:    format(new Date(), 'yyyy-MM-dd'),
+      active_sessions: 1,
       limit: 10,
       destination: activeTab === 'all' ? null : activeTab
     }).then(r => r.data),

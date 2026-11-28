@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { reportsApi } from '@/api/reports'
+import { sessionsApi } from '@/api/sessions'
 import PageHeader from '@/components/shared/PageHeader'
 import StatCard from '@/components/shared/StatCard'
 import { Button } from '@/components/ui/button'
@@ -31,28 +32,37 @@ const REGISTER_FILTERS = [
 export default function ReportsPage() {
   const [period, setPeriod] = useState(PERIODS[0])
   const [registerFilter, setRegisterFilter] = useState('all')
+  const [selectedSessionId, setSelectedSessionId] = useState('all')
   const [isExporting, setIsExporting] = useState(false)
 
+  const { data: sessionsData } = useQuery({
+    queryKey: ['reports-cash-sessions'],
+    queryFn: () => sessionsApi.list({ per_page: 50 }).then(r => r.data),
+  })
+  const sessionsList = Array.isArray(sessionsData?.data) ? sessionsData.data : (Array.isArray(sessionsData) ? sessionsData : [])
+  const selectedSession = sessionsList.find(s => String(s.id) === String(selectedSessionId))
+
   const registerParam = registerFilter === 'all' ? undefined : registerFilter
+  const sessionParam = selectedSessionId === 'all' ? undefined : selectedSessionId
 
   const { data: sales } = useQuery({
-    queryKey: ['sales', period.from, period.to, registerFilter],
-    queryFn:  () => reportsApi.sales({ from: period.from, to: period.to, register: registerParam }).then(r => r.data),
+    queryKey: ['sales', period.from, period.to, registerFilter, selectedSessionId],
+    queryFn:  () => reportsApi.sales({ from: period.from, to: period.to, register: registerParam, cash_session_id: sessionParam }).then(r => r.data),
   })
 
   const { data: topProducts = [] } = useQuery({
-    queryKey: ['top-products', period.from, period.to, registerFilter],
-    queryFn:  () => reportsApi.topProducts({ from: period.from, to: period.to, limit: 10, register: registerParam }).then(r => r.data),
+    queryKey: ['top-products', period.from, period.to, registerFilter, selectedSessionId],
+    queryFn:  () => reportsApi.topProducts({ from: period.from, to: period.to, limit: 10, register: registerParam, cash_session_id: sessionParam }).then(r => r.data),
   })
 
   const { data: byWaiter = [] } = useQuery({
-    queryKey: ['by-waiter', period.from, period.to, registerFilter],
-    queryFn:  () => reportsApi.byWaiter({ from: period.from, to: period.to, register: registerParam }).then(r => r.data),
+    queryKey: ['by-waiter', period.from, period.to, registerFilter, selectedSessionId],
+    queryFn:  () => reportsApi.byWaiter({ from: period.from, to: period.to, register: registerParam, cash_session_id: sessionParam }).then(r => r.data),
   })
 
   const { data: cashSummary } = useQuery({
-    queryKey: ['cash-summary', period.from, period.to, registerFilter],
-    queryFn:  () => reportsApi.cashSummary({ from: period.from, to: period.to, register: registerParam }).then(r => r.data),
+    queryKey: ['cash-summary', period.from, period.to, registerFilter, selectedSessionId],
+    queryFn:  () => reportsApi.cashSummary({ from: period.from, to: period.to, register: registerParam, cash_session_id: sessionParam }).then(r => r.data),
   })
 
   const handleExport = async () => {
@@ -80,7 +90,9 @@ export default function ReportsPage() {
   const reg1 = sales?.by_register?.['1'] || { register: 1, label: 'Caisse 1', revenue: 0, orders_count: 0, avg_ticket: 0, share: 0 }
   const reg2 = sales?.by_register?.['2'] || { register: 2, label: 'Caisse 2', revenue: 0, orders_count: 0, avg_ticket: 0, share: 0 }
 
-  const activeScopeLabel = registerFilter === 'all' ? 'Général (2 caisses)' : `Caisse ${registerFilter}`
+  const activeScopeLabel = selectedSession
+    ? `${selectedSession.user?.first_name || 'Caissier'} (${format(new Date(selectedSession.opened_at), 'dd/MM/yyyy HH:mm')})`
+    : (registerFilter === 'all' ? 'Général (2 caisses)' : `Caisse ${registerFilter}`)
 
   return (
     <div className="space-y-6 animate-fade-in pb-10">
@@ -97,25 +109,40 @@ export default function ReportsPage() {
         </Button>
       </PageHeader>
 
-      {/* Barre de filtres : Période + Caisse */}
+      {/* Barre de filtres : Période + Session de caisse + Caisse */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-card p-3 rounded-2xl border border-border shadow-sm">
-        <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
-          {PERIODS.map(p => (
-            <Button
-              key={p.label}
-              variant={period.label === p.label ? 'default' : 'ghost'}
-              size="sm"
-              onClick={() => setPeriod(p)}
-              className={cn(
-                "rounded-xl px-4 h-9 text-[11px] font-bold uppercase tracking-wider shrink-0 transition-all",
-                period.label === p.label
-                  ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20'
-                  : 'text-muted-foreground hover:text-foreground hover:bg-muted'
-              )}
-            >
-              {p.label}
-            </Button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
+            {PERIODS.map(p => (
+              <Button
+                key={p.label}
+                variant={selectedSessionId === 'all' && period.label === p.label ? 'default' : 'ghost'}
+                size="sm"
+                onClick={() => { setSelectedSessionId('all'); setPeriod(p) }}
+                className={cn(
+                  "rounded-xl px-4 h-9 text-[11px] font-bold uppercase tracking-wider shrink-0 transition-all",
+                  selectedSessionId === 'all' && period.label === p.label
+                    ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20'
+                    : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                )}
+              >
+                {p.label}
+              </Button>
+            ))}
+          </div>
+
+          <select
+            value={selectedSessionId}
+            onChange={(e) => setSelectedSessionId(e.target.value)}
+            className="h-9 bg-muted border border-border rounded-xl px-3 text-[11px] font-bold text-foreground outline-none focus:ring-1 focus:ring-primary"
+          >
+            <option value="all">Par dates (toutes les caisses)</option>
+            {sessionsList.map((s) => (
+              <option key={s.id} value={String(s.id)}>
+                {s.user?.first_name || 'Caissier'} — {format(new Date(s.opened_at), 'dd/MM/yyyy HH:mm')} {s.closed_at ? `→ ${format(new Date(s.closed_at), 'HH:mm')}` : '(En cours)'}
+              </option>
+            ))}
+          </select>
         </div>
 
         <div className="flex items-center gap-1.5 bg-muted/70 p-1 rounded-xl border border-border self-start lg:self-auto">

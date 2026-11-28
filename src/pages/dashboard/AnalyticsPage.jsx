@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { reportsApi } from '@/api/reports'
+import { sessionsApi } from '@/api/sessions'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -19,7 +20,15 @@ export default function AnalyticsPage() {
   const [activeTab, setActiveTab] = useState('all')
   const [activeRegister, setActiveRegister] = useState('all')
   const [selectedDate, setSelectedDate] = useState(format(new Date(), 'yyyy-MM-dd'))
+  const [selectedSessionId, setSelectedSessionId] = useState('all')
   const [isDownloading, setIsDownloading] = useState(false)
+
+  const { data: sessionsData } = useQuery({
+    queryKey: ['analytics-cash-sessions'],
+    queryFn: () => sessionsApi.list({ per_page: 50 }).then(r => r.data),
+  })
+  const sessionsList = Array.isArray(sessionsData?.data) ? sessionsData.data : (Array.isArray(sessionsData) ? sessionsData : [])
+  const selectedSession = sessionsList.find(s => String(s.id) === String(selectedSessionId))
 
   const handleDownload = async () => {
     try {
@@ -41,11 +50,12 @@ export default function AnalyticsPage() {
   }
 
   const { data, isLoading } = useQuery({
-    queryKey: ['department-sales', activeTab, activeRegister, selectedDate],
+    queryKey: ['department-sales', activeTab, activeRegister, selectedDate, selectedSessionId],
     queryFn: () => reportsApi.departmentSales({
       destination: activeTab,
       register: activeRegister === 'all' ? undefined : activeRegister,
-      date: selectedDate
+      date: selectedDate,
+      cash_session_id: selectedSessionId === 'all' ? undefined : selectedSessionId,
     }).then(r => r.data),
     refetchInterval: 15000
   })
@@ -67,7 +77,9 @@ export default function AnalyticsPage() {
   ]
 
   const currentTabObj = TABS.find(t => t.id === activeTab) || TABS[0]
-  const currentRegisterLabel = activeRegister === 'all' ? 'Général (2 caisses)' : `Caisse ${activeRegister}`
+  const currentRegisterLabel = selectedSession
+    ? `${selectedSession.user?.first_name || 'Caissier'} (${format(new Date(selectedSession.opened_at), 'dd/MM/yyyy HH:mm')})`
+    : (activeRegister === 'all' ? 'Général (2 caisses)' : `Caisse ${activeRegister}`)
 
   if (isLoading) return <AnalyticsSkeleton />
 
@@ -96,12 +108,24 @@ export default function AnalyticsPage() {
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap">
+          <select
+            value={selectedSessionId}
+            onChange={(e) => setSelectedSessionId(e.target.value)}
+            className="bg-card border border-border rounded-xl px-3 py-2 text-xs font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 shadow-sm"
+          >
+            <option value="all">Par date (toutes les caisses)</option>
+            {sessionsList.map((s) => (
+              <option key={s.id} value={String(s.id)}>
+                {s.user?.first_name || 'Caissier'} — {format(new Date(s.opened_at), 'dd/MM/yyyy HH:mm')} {s.closed_at ? `→ ${format(new Date(s.closed_at), 'HH:mm')}` : '(En cours)'}
+              </option>
+            ))}
+          </select>
           <div className="relative group">
             <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground group-hover:text-primary transition-colors pointer-events-none" size={15} />
             <input
               type="date"
               value={selectedDate}
-              onChange={(e) => setSelectedDate(e.target.value)}
+              onChange={(e) => { setSelectedSessionId('all'); setSelectedDate(e.target.value) }}
               className="bg-card border border-border rounded-xl pl-9 pr-3 py-2 text-xs font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 transition-all cursor-pointer shadow-sm"
             />
           </div>

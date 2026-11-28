@@ -21,7 +21,7 @@ export default function OrdersPage() {
   const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('all')
-  const [date, setDate] = useState(new Date().toLocaleDateString('en-CA')) // YYYY-MM-DD local
+  const [date, setDate] = useState('') // Vide = session(s) ouverte(s) en cours
   const [selectedUserId, setSelectedUserId] = useState('all')
   const [selectedOrders, setSelectedOrders] = useState([])
 
@@ -108,7 +108,7 @@ export default function OrdersPage() {
       params: { 
         status: status === 'all' ? undefined : status,
         search: search || undefined,
-        date: search ? undefined : date,
+        date: search ? undefined : (date || undefined),
         user_id: isSupervisor && selectedUserId !== 'all' ? selectedUserId : undefined,
         per_page: 800,
         include_cakes: 1

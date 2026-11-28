@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '@/hooks/useAuth'
 import { useAuthStore } from '@/stores/authStore'
 import { useNotificationStore } from '@/stores/notificationStore'
@@ -10,10 +11,11 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
 import { toast } from '@/components/ui/use-toast'
-import { Menu, Bell, LogOut, User, Printer, Lock, Loader2 } from 'lucide-react'
+import { Menu, Bell, LogOut, User, Printer, Lock, Loader2, RefreshCw } from 'lucide-react'
 
 export default function TopBar({ onMenuClick }) {
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const { logout } = useAuth()
   const { user }   = useAuthStore()
   const { unreadCount } = useNotificationStore()
@@ -22,6 +24,17 @@ export default function TopBar({ onMenuClick }) {
   const [adminPin, setAdminPin] = useState('')
   const [pinError, setPinError] = useState('')
   const [isValidatingPin, setIsValidatingPin] = useState(false)
+  const [isRefreshing, setIsRefreshing] = useState(false)
+
+  const handleRefreshData = async () => {
+    setIsRefreshing(true)
+    try {
+      await queryClient.invalidateQueries({ refetchType: 'active' })
+      toast({ title: 'Données actualisées' })
+    } finally {
+      setTimeout(() => setIsRefreshing(false), 400)
+    }
+  }
 
   const userRole = typeof user?.role === 'object' ? user?.role?.name : user?.role
   const isAdmin = userRole === 'admin'
@@ -90,6 +103,19 @@ export default function TopBar({ onMenuClick }) {
       </div>
 
       <div className="flex items-center gap-4">
+        {/* Bouton d'actualisation immédiate des données */}
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={handleRefreshData}
+          disabled={isRefreshing}
+          title="Recharger les données de la page"
+          className="h-8 px-2.5 gap-1.5 text-[11px] font-bold border-border bg-muted/40 text-foreground hover:bg-muted rounded-lg"
+        >
+          <RefreshCw size={13} className={isRefreshing ? 'animate-spin' : ''} />
+          <span className="hidden sm:inline">Actualiser</span>
+        </Button>
+
         {/* Sélecteur rapide Caisse 1 / Caisse 2 pour ce poste (protégé par PIN Admin pour non-admins) */}
         <Button
           variant="outline"
