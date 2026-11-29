@@ -201,9 +201,25 @@ export default function POSPage() {
   });
 
   const sendToKitchenMutation = useMutation({
-    mutationFn: (id) => apiClient.post(`/orders/${id}/send-to-kitchen`),
-    onSuccess: (res) => {
-        const { message, tickets } = res.data;
+    mutationFn: (payload) => {
+        const orderId = typeof payload === 'object' ? payload.id : payload;
+        const resend = typeof payload === 'object' ? Boolean(payload.resend) : false;
+        return apiClient.post(`/orders/${orderId}/send-to-kitchen`, { resend });
+    },
+    onSuccess: (res, payload) => {
+        const orderId = typeof payload === 'object' ? payload.id : payload;
+        const resend = typeof payload === 'object' ? Boolean(payload.resend) : false;
+        const { message, tickets, already_sent } = res.data;
+
+        if (already_sent && !resend) {
+            if (window.confirm("Tous les articles sont déjà en cuisine. Voulez-vous renvoyer / réimprimer le bon en cuisine ?")) {
+                sendToKitchenMutation.mutate({ id: orderId, resend: true });
+                return;
+            }
+            toast({ title: "Information", description: message || "Tous les articles sont déjà en cuisine." });
+            return;
+        }
+
         toast({ title: "Succès", description: message || "Commande envoyée." });
         
         if (tickets && Array.isArray(tickets)) {

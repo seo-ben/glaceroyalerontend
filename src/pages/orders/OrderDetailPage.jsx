@@ -73,9 +73,16 @@ export default function OrderDetailPage() {
         title={`Commande ${order.order_number}`}
         subtitle={formatDateTime(order.created_at)}
       >
-        <Button variant="outline" size="sm" onClick={() => navigate(-1)}>
-          <ArrowLeft size={14} className="mr-1.5" /> Retour
-        </Button>
+        <div className="flex items-center gap-2">
+          {order.status !== 'cancelled' && (
+            <Button variant="default" size="sm" onClick={() => setPrintModalOpen(true)}>
+              Renvoyer en cuisine
+            </Button>
+          )}
+          <Button variant="outline" size="sm" onClick={() => navigate(-1)}>
+            <ArrowLeft size={14} className="mr-1.5" /> Retour
+          </Button>
+        </div>
       </PageHeader>
 
       {/* Status + meta */}
