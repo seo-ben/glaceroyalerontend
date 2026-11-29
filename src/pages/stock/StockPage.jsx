@@ -21,6 +21,11 @@ import {
 } from '@/components/ui/select'
 import { Plus, Search, AlertTriangle, ArrowUp, ArrowDown, Package, FileDown } from 'lucide-react'
 
+const formatQty = (val) => {
+  const num = Number(val || 0)
+  return Number.isNaN(num) ? '0' : String(parseFloat(num.toFixed(3)))
+}
+
 export default function StockPage() {
   const queryClient = useQueryClient()
   const { toast }   = useToast()
@@ -296,8 +301,8 @@ export default function StockPage() {
                       {ingredient.name}
                       {ingredient.is_product && <Badge className="ml-2 bg-primary/10 text-primary border-none text-[8px]">Produit</Badge>}
                     </td>
-                    <td className="px-4 py-2 text-right font-black text-foreground/80">{ingredient.quantity} <span className="text-[10px] text-muted-foreground uppercase ml-1">{ingredient.unit}</span></td>
-                    <td className="px-4 py-2 text-right text-muted-foreground font-bold uppercase text-[10px] tracking-widest">{ingredient.min_quantity} {ingredient.unit}</td>
+                    <td className="px-4 py-2 text-right font-black text-foreground/80">{formatQty(ingredient.quantity)} <span className="text-[10px] text-muted-foreground uppercase ml-1">{ingredient.unit}</span></td>
+                    <td className="px-4 py-2 text-right text-muted-foreground font-bold uppercase text-[10px] tracking-widest">{formatQty(ingredient.min_quantity)} {ingredient.unit}</td>
                     <td className="px-4 py-2 text-center">
                       <Badge className={cn(
                         "border-none px-2 py-0.5 text-[9px] font-black uppercase tracking-widest",
@@ -331,7 +336,7 @@ export default function StockPage() {
                 <div className="flex justify-between items-start">
                   <div>
                     <h3 className="text-lg font-black text-foreground italic tracking-tighter leading-none">{ingredient.name}</h3>
-                    <p className="text-[10px] text-muted-foreground font-bold uppercase tracking-widest mt-1.5">Unité: {ingredient.unit} • Min: {ingredient.min_quantity}</p>
+                    <p className="text-[10px] text-muted-foreground font-bold uppercase tracking-widest mt-1.5">Unité: {ingredient.unit} • Min: {formatQty(ingredient.min_quantity)}</p>
                   </div>
                   <Badge className={cn(
                     "border-none px-2 py-0.5 text-[9px] font-black uppercase tracking-widest",
@@ -343,7 +348,7 @@ export default function StockPage() {
                 <div className="flex items-center justify-between gap-4">
                    <div className="bg-muted rounded-xl px-4 py-2 border border-border flex-1">
                       <p className="text-[8px] font-black text-muted-foreground uppercase tracking-widest">En Stock</p>
-                      <p className="text-xl font-black text-foreground tracking-tighter mt-1">{ingredient.quantity} <span className="text-[10px] text-muted-foreground/50">{ingredient.unit}</span></p>
+                      <p className="text-xl font-black text-foreground tracking-tighter mt-1">{formatQty(ingredient.quantity)} <span className="text-[10px] text-muted-foreground/50">{ingredient.unit}</span></p>
                    </div>
                    <div className="flex flex-col gap-2 shrink-0">
                       <Button variant="ghost" size="sm" className="h-9 px-3 rounded-lg bg-emerald-500/10 text-emerald-600 border border-emerald-500/20" onClick={() => setMovementFor({ ...ingredient, defaultType: 'in' })}>
