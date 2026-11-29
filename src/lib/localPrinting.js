@@ -153,7 +153,7 @@ const htmlToEscPos = (ticketHtml, widthCols = 42) => {
             const kids = Array.from(node.children);
             const left = cleanText(kids[0]?.textContent);
             const right = cleanText(kids[kids.length - 1]?.textContent);
-            chunks.push(ALIGN_LEFT, BOLD_ON, SIZE_TALL, `${padLine(left, right, widthCols)}\n`, SIZE_NORMAL, BOLD_OFF);
+            chunks.push(ALIGN_LEFT, BOLD_ON, SIZE_NORMAL, `${padLine(left, right, widthCols)}\n`, SIZE_NORMAL, BOLD_OFF);
             return;
         }
 
