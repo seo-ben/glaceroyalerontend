@@ -217,7 +217,17 @@ export default function CashSessionPage() {
         
         return apiClient.post(`/cash-sessions/${data.session.id}/send-report`, payload);
     },
-    onSuccess: () => toast({ title: "Rapport envoyé" }),
+    onSuccess: (res) => {
+        if (res?.data?.sent === false) {
+            toast({
+                title: "Échec d'envoi",
+                description: res.data?.message || "Impossible d'envoyer l'e-mail (vérifiez la configuration SMTP).",
+                variant: "destructive"
+            });
+            return;
+        }
+        toast({ title: "Rapport envoyé" });
+    },
     onError: (err) => toast({ title: "Échec d'envoi", description: err.message, variant: "destructive" })
   })
 
