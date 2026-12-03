@@ -65,6 +65,34 @@ export default function ReportsPage() {
     queryFn:  () => reportsApi.cashSummary({ from: period.from, to: period.to, register: registerParam, cash_session_id: sessionParam }).then(r => r.data),
   })
 
+  const { data: dailyBreakdown } = useQuery({
+    queryKey: ['daily-breakdown', period.from, period.to, registerFilter, selectedSessionId],
+    queryFn:  () => reportsApi.dailyBreakdown({ from: period.from, to: period.to, register: registerParam, cash_session_id: sessionParam }).then(r => r.data),
+  })
+
+  const [isExportingBreakdown, setIsExportingBreakdown] = useState(false)
+
+  const handleExportBreakdown = async () => {
+    try {
+      setIsExportingBreakdown(true)
+      const res = await reportsApi.dailyBreakdownPdf({ from: period.from, to: period.to, register: registerParam, cash_session_id: sessionParam })
+      const url = window.URL.createObjectURL(new Blob([res.data]))
+      const link = document.createElement('a')
+      link.href = url
+      const filename = period.from === period.to
+        ? `Rapport_Detail_Jours_${period.from}.pdf`
+        : `Rapport_Detail_Jours_${period.from}_au_${period.to}.pdf`
+      link.setAttribute('download', filename)
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+    } catch (error) {
+      console.error('Export breakdown failed', error)
+    } finally {
+      setIsExportingBreakdown(false)
+    }
+  }
+
   const handleExport = async () => {
     try {
       setIsExporting(true)
@@ -129,6 +157,22 @@ export default function ReportsPage() {
                 {p.label}
               </Button>
             ))}
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <input
+              type="date"
+              value={period.from}
+              onChange={(e) => { setSelectedSessionId('all'); setPeriod({ label: 'Personnalisé', from: e.target.value, to: period.to < e.target.value ? e.target.value : period.to }) }}
+              className="h-9 bg-muted border border-border rounded-xl px-2.5 text-[11px] font-bold text-foreground outline-none focus:ring-1 focus:ring-primary"
+            />
+            <span className="text-[11px] font-bold text-muted-foreground">→</span>
+            <input
+              type="date"
+              value={period.to}
+              onChange={(e) => { setSelectedSessionId('all'); setPeriod({ label: 'Personnalisé', from: period.from > e.target.value ? e.target.value : period.from, to: e.target.value }) }}
+              className="h-9 bg-muted border border-border rounded-xl px-2.5 text-[11px] font-bold text-foreground outline-none focus:ring-1 focus:ring-primary"
+            />
           </div>
 
           <select
@@ -252,6 +296,9 @@ export default function ReportsPage() {
           </TabsTrigger>
           <TabsTrigger value="cash" className="rounded-xl px-5 text-[11px] font-bold uppercase tracking-wider gap-2 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground transition-all h-full shrink-0">
             <Wallet size={14} /> Caisse & Paiements
+          </TabsTrigger>
+          <TabsTrigger value="breakdown" className="rounded-xl px-5 text-[11px] font-bold uppercase tracking-wider gap-2 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground transition-all h-full shrink-0">
+            <Layers size={14} /> Détail jour / jour
           </TabsTrigger>
         </TabsList>
 
@@ -396,6 +443,76 @@ export default function ReportsPage() {
               <span className="text-3xl lg:text-4xl font-black text-primary-foreground tracking-tight tabular-nums">
                 {formatAmount(cashSummary?.total ?? 0)}
               </span>
+            </div>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="breakdown" className="mt-5 space-y-4">
+          <Card className="border-border bg-card rounded-2xl overflow-hidden shadow-sm">
+            <CardHeader className="px-6 py-4 border-b border-border bg-muted/20 flex flex-row flex-wrap items-center justify-between gap-3">
+              <div>
+                <CardTitle className="text-xs font-black text-foreground uppercase tracking-widest">
+                  Détail jour par jour — {activeScopeLabel}
+                </CardTitle>
+                <p className="text-[11px] text-muted-foreground mt-0.5">
+                  Nourriture, Glaces et Boissons (Alcoolisées, Sucrées, Autres)
+                </p>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={isExportingBreakdown}
+                onClick={handleExportBreakdown}
+                className="rounded-xl gap-1.5 font-bold"
+              >
+                <Download size={14} />
+                {isExportingBreakdown ? 'Génération...' : 'Export PDF Jour/Jour'}
+              </Button>
+            </CardHeader>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-border text-[10px] text-muted-foreground font-black uppercase tracking-widest bg-muted/30">
+                    <th className="text-left px-4 py-3">Date</th>
+                    <th className="text-right px-3 py-3">Cmd</th>
+                    <th className="text-right px-3 py-3">Nourriture</th>
+                    <th className="text-right px-3 py-3">Glaces</th>
+                    <th className="text-right px-3 py-3">Boissons alcool.</th>
+                    <th className="text-right px-3 py-3">Boissons sucrées</th>
+                    <th className="text-right px-3 py-3">Boissons autres</th>
+                    <th className="text-right px-4 py-3">Total Jour</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {(dailyBreakdown?.days ?? []).map((d) => (
+                    <tr key={d.date} className="hover:bg-muted/40 transition-colors">
+                      <td className="px-4 py-3 font-bold text-foreground whitespace-nowrap">{d.label}</td>
+                      <td className="px-3 py-3 text-right tabular-nums text-muted-foreground">{d.orders_count}</td>
+                      <td className="px-3 py-3 text-right tabular-nums">{formatAmount(d.nourriture)}</td>
+                      <td className="px-3 py-3 text-right tabular-nums">{formatAmount(d.glaces)}</td>
+                      <td className="px-3 py-3 text-right tabular-nums">{formatAmount(d.boissons_alcoolisees)}</td>
+                      <td className="px-3 py-3 text-right tabular-nums">{formatAmount(d.boissons_sucrees)}</td>
+                      <td className="px-3 py-3 text-right tabular-nums">{formatAmount(d.boissons_autres)}</td>
+                      <td className="px-4 py-3 text-right font-black text-primary tabular-nums">{formatAmount(d.total)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                {dailyBreakdown?.totals && (
+                  <tfoot>
+                    <tr className="bg-muted/50 border-t-2 border-border font-black text-foreground">
+                      <td className="px-4 py-3 uppercase text-xs">Total période</td>
+                      <td className="px-3 py-3 text-right tabular-nums">{dailyBreakdown.totals.orders_count}</td>
+                      <td className="px-3 py-3 text-right tabular-nums">{formatAmount(dailyBreakdown.totals.nourriture)}</td>
+                      <td className="px-3 py-3 text-right tabular-nums">{formatAmount(dailyBreakdown.totals.glaces)}</td>
+                      <td className="px-3 py-3 text-right tabular-nums">{formatAmount(dailyBreakdown.totals.boissons_alcoolisees)}</td>
+                      <td className="px-3 py-3 text-right tabular-nums">{formatAmount(dailyBreakdown.totals.boissons_sucrees)}</td>
+                      <td className="px-3 py-3 text-right tabular-nums">{formatAmount(dailyBreakdown.totals.boissons_autres)}</td>
+                      <td className="px-4 py-3 text-right text-primary tabular-nums">{formatAmount(dailyBreakdown.totals.total)}</td>
+                    </tr>
+                  </tfoot>
+                )}
+              </table>
             </div>
           </Card>
         </TabsContent>

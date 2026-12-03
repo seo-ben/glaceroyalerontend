@@ -9,5 +9,7 @@ export const reportsApi = {
   cashSummary:     (p)     => apiClient.get('/reports/cash-summary', { params: p }),
   departmentSales:    (p) => apiClient.get('/reports/department-sales', { params: p }),
   departmentSalesPdf: (p) => apiClient.get('/reports/department-sales/pdf', { params: p, responseType: 'blob' }),
-  dailyAnalysisPdf:      (p) => apiClient.get('/reports/daily-analysis/pdf', { params: p, responseType: 'blob' }),
+  dailyAnalysisPdf:   (p) => apiClient.get('/reports/daily-analysis/pdf', { params: p, responseType: 'blob' }),
+  dailyBreakdown:     (p) => apiClient.get('/reports/daily-breakdown', { params: p }),
+  dailyBreakdownPdf:  (p) => apiClient.get('/reports/daily-breakdown/pdf', { params: p, responseType: 'blob' }),
 }
