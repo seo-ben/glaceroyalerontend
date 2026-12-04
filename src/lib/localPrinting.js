@@ -3,6 +3,21 @@ import { initQzSecurity } from './qz-config';
 // Initialisation de la sécurité QZ
 initQzSecurity();
 
+let qzConnectPromise = null;
+let qzPrintQueue = Promise.resolve();
+
+const ensureQzConnected = async () => {
+    if (qz.websocket.isActive()) {
+        return;
+    }
+    if (!qzConnectPromise) {
+        qzConnectPromise = qz.websocket.connect().finally(() => {
+            qzConnectPromise = null;
+        });
+    }
+    await qzConnectPromise;
+};
+
 const cleanText = (str) => {
     if (!str) return '';
     return String(str)
@@ -293,29 +308,27 @@ export const printToLocalDevice = async (ticketHtml, destination, config) => {
         // On suppose que QZ Tray est installé et lancé sur le PC de caisse.
         // Note: QZ Tray requiert la librairie qz-print.js injectée dans le projet.
         if (window.qz) {
-            try {
-                // S'assurer que le certificat et l'algorithme SHA1 sont bien configurés
-                initQzSecurity();
+            qzPrintQueue = qzPrintQueue.then(async () => {
+                try {
+                    initQzSecurity();
+                    await ensureQzConnected();
 
-                if (!qz.websocket.isActive()) {
-                    await qz.websocket.connect();
+                    // Impression RAW ESC/POS native vers QZ Tray (garanti non-blanc sur Birch / POS80 / 58mm)
+                    const targetPrinter = printerName || printerIp;
+                    const widthCols = config?.receipt_width === '58mm' ? 32 : 42;
+                    const escPosData = htmlToEscPos(ticketHtml, widthCols);
+
+                    const configQz = qz.configs.create(targetPrinter);
+                    await qz.print(configQz, escPosData);
+                    console.log(`Impression QZ Tray (RAW ESC/POS ${widthCols}col) réussie pour ${destination} sur "${targetPrinter}"`);
+                } catch (err) {
+                    console.error("Erreur QZ Tray:", err);
+                    let dispo = '';
+                    try { dispo = (await qz.printers.find()).join(' | '); } catch (e) { /* ignore */ }
+                    window.alert(`Impression ${destination.toUpperCase()} impossible.\nImprimante demandée : "${printerName || printerIp}"\nErreur : ${err?.message || err}\n\nImprimantes détectées sur ce PC :\n${dispo || '(aucune)'}\n\nCopiez le nom exact dans Paramètres > Imprimantes (Nom QZ Tray).`);
                 }
-                
-                // Impression RAW ESC/POS native vers QZ Tray (garanti non-blanc sur Birch / POS80 / 58mm)
-                const targetPrinter = printerName || printerIp;
-                const widthCols = config?.receipt_width === '58mm' ? 32 : 42;
-                const escPosData = htmlToEscPos(ticketHtml, widthCols);
-
-                const configQz = qz.configs.create(targetPrinter);
-                await qz.print(configQz, escPosData);
-                console.log(`Impression QZ Tray (RAW ESC/POS ${widthCols}col) réussie pour ${destination} sur "${targetPrinter}"`);
-            } catch (err) {
-                console.error("Erreur QZ Tray:", err);
-                let dispo = '';
-                try { dispo = (await qz.printers.find()).join(' | '); } catch (e) { /* ignore */ }
-                window.alert(`Impression ${destination.toUpperCase()} impossible.\nImprimante demandée : "${printerName || printerIp}"\nErreur : ${err?.message || err}\n\nImprimantes détectées sur ce PC :\n${dispo || '(aucune)'}\n\nCopiez le nom exact dans Paramètres > Imprimantes (Nom QZ Tray).`);
-                // Si QZ échoue, on peut proposer un fallback ou alerter
-            }
+            });
+            await qzPrintQueue;
             
         } else {
             // Fallback : Si ni Android ni QZ, on ouvre juste une fenêtre d'impression standard

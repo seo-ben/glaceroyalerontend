@@ -223,9 +223,11 @@ export default function POSPage() {
         toast({ title: "Succès", description: message || "Commande envoyée." });
         
         if (tickets && Array.isArray(tickets)) {
-            tickets.forEach(ticket => {
-                printToLocalDevice(ticket.html, ticket.destination, configData || {});
-            });
+            (async () => {
+                for (const ticket of tickets) {
+                    await printToLocalDevice(ticket.html, ticket.destination, configData || {});
+                }
+            })();
         }
 
         // Vider le panier et rediriger pour éviter les doublons
