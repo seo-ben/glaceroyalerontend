@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
 import { stockApi } from '@/api/stock'
 import { productsApi } from '@/api/products'
+import apiClient from '@/api/client'
 import { downloadStockPDFClient } from '@/lib/stockPdf'
 import { formatAmount } from '@/lib/formatters'
 import PageHeader from '@/components/shared/PageHeader'
@@ -86,37 +87,45 @@ export default function StockPage() {
   const handleDownloadStockPdf = async () => {
     try {
       setDownloadingPdf(true)
-      toast({ description: "Récupération du stock et des produits en cours..." })
-      
-      const [ingRes, prodRes] = await Promise.all([
-        stockApi.ingredients().catch(() => ({ data: [] })),
-        productsApi.list().catch(() => ({ data: [] }))
-      ]);
+      toast({ description: "Génération du rapport stock PDF en cours..." })
 
-      const ingData = ingRes.data?.data ?? ingRes.data ?? [];
-      const prodData = prodRes.data?.data ?? prodRes.data ?? [];
+      let fullStockList = combinedItems;
 
-      const ingList = (Array.isArray(ingData) ? ingData : []).map(i => ({ ...i, is_product: false }));
-      const prodList = Array.isArray(prodData) ? prodData : [];
+      if (!fullStockList || fullStockList.length === 0) {
+        const [ingRes, prodRes] = await Promise.all([
+          stockApi.ingredients().catch(() => ({ data: [] })),
+          productsApi.list().catch(() => ({ data: [] }))
+        ]);
 
-      const trackedProds = prodList
-        .filter(p => p.track_stock === true || p.track_stock == 1 || p.track_stock === '1' || p.track_stock === 'true')
-        .map(p => ({
-          id: `p_${p.id}`,
-          name: `${p.name} [Produit]`,
-          category: p.category?.name || 'Produits Vente',
-          unit: p.unit || 'pièce',
-          quantity: Number(p.quantity || 0),
-          min_quantity: Number(p.min_quantity || 0),
-          cost_per_unit: Number(p.cost_price || p.price || 0),
-          is_product: true
-        }));
+        const ingData = ingRes.data?.data ?? ingRes.data ?? [];
+        const prodData = prodRes.data?.data ?? prodRes.data ?? [];
 
-      const fullStockList = [...ingList, ...trackedProds];
+        const ingList = (Array.isArray(ingData) ? ingData : []).map(i => ({ ...i, is_product: false }));
+        const prodList = Array.isArray(prodData) ? prodData : [];
+
+        const trackedProds = prodList
+          .filter(p => p.track_stock === true || p.track_stock == 1 || p.track_stock === '1' || p.track_stock === 'true')
+          .map(p => ({
+            id: `p_${p.id}`,
+            name: `${p.name} [Produit]`,
+            category: p.category?.name || 'Produits Vente',
+            unit: p.unit || 'pièce',
+            quantity: Number(p.quantity || 0),
+            min_quantity: Number(p.min_quantity || 0),
+            cost_per_unit: Number(p.cost_price || p.price || 0),
+            is_product: true
+          }));
+
+        fullStockList = [...ingList, ...trackedProds];
+      }
+
+      const settingsRes = await apiClient.get('/settings').catch(() => ({ data: {} }));
+      const settingsObj = settingsRes.data?.settings || settingsRes.data || {};
+
       const alertList = fullStockList.filter(i => Number(i?.quantity || 0) <= Number(i?.min_quantity || 0));
       const totalVal = fullStockList.reduce((s, i) => s + (Number(i?.quantity || 0) * Number(i?.cost_per_unit || 0)), 0);
 
-      downloadStockPDFClient(fullStockList, alertList, totalVal);
+      downloadStockPDFClient(fullStockList, alertList, totalVal, settingsObj);
       toast({ description: `Rapport Stock PDF téléchargé avec succès (${fullStockList.length} articles) !` });
     } catch (err) {
       console.error("Erreur génération PDF:", err);

@@ -19,9 +19,9 @@ export const downloadStockPDFClient = (rawIngredients = [], rawAlerts = [], tota
   
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
 
-  const companyName  = String(settings?.restaurant_name || 'SMARTFLOW POS / CIGUSTA');
-  const address      = String(settings?.restaurant_address || 'Cotonou, Benin');
-  const companyPhone = String(settings?.restaurant_phone || '');
+  const companyName  = String(settings?.restaurant_name || settings?.name || 'LA GLACE ROYALE');
+  const address      = String(settings?.restaurant_address || settings?.address || 'Cotonou, Benin');
+  const companyPhone = String(settings?.restaurant_phone || settings?.phone || '');
   const vatNumber    = String(settings?.vat_number || '1001580865');
 
   const now = new Date();
