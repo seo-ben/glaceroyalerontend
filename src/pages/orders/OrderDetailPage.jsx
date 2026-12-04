@@ -2,6 +2,9 @@ import { useState } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ordersApi } from '@/api/orders'
+import apiClient from '@/api/client'
+import { printToLocalDevice } from '@/lib/localPrinting'
+import { useToast } from '@/components/ui/use-toast'
 import { formatAmount, formatDateTime, orderStatusLabel, orderTypeLabel } from '@/lib/formatters'
 import { OrderStatusBadge } from '@/components/shared/StatusBadge'
 import OrderItemRow from '@/components/orders/OrderItemRow'
@@ -23,6 +26,7 @@ export default function OrderDetailPage() {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const { toast } = useToast()
   const { printReceipt, printNetworkReceipt } = usePrint()
   const { canManageOrders, isAdmin, isManager } = usePermissions()
   const [printModalOpen, setPrintModalOpen] = useState(false)
@@ -35,11 +39,29 @@ export default function OrderDetailPage() {
   })
 
   const sendKitchenMutation = useMutation({
-    mutationFn: () => ordersApi.sendToKitchen(id, {}),
-    onSuccess:  () => {
-        setPrintModalOpen(true);
-        queryClient.invalidateQueries({ queryKey: ['order', id] });
-    }
+    mutationFn: async () => {
+      const [res, settingsRes] = await Promise.all([
+        ordersApi.sendToKitchen(id, { resend: true }),
+        apiClient.get('/settings').catch(() => ({ data: {} })),
+      ]);
+      const tickets = res.data?.tickets || [];
+      const settings = settingsRes.data?.settings || settingsRes.data || {};
+      for (const ticket of tickets) {
+        await printToLocalDevice(ticket.html, ticket.destination, settings);
+      }
+      return res.data;
+    },
+    onSuccess: (data) => {
+      toast({ title: "Succès", description: data?.message || "Bon renvoyé aux imprimantes." });
+      queryClient.invalidateQueries({ queryKey: ['order', id] });
+    },
+    onError: (err) => {
+      toast({
+        title: "Erreur d'envoi",
+        description: err.response?.data?.message || "Impossible de renvoyer le bon en cuisine.",
+        variant: "destructive",
+      });
+    },
   })
 
   const reopenMutation = useMutation({
@@ -75,8 +97,13 @@ export default function OrderDetailPage() {
       >
         <div className="flex items-center gap-2">
           {order.status !== 'cancelled' && (
-            <Button variant="default" size="sm" onClick={() => setPrintModalOpen(true)}>
-              Renvoyer en cuisine
+            <Button
+              variant="default"
+              size="sm"
+              disabled={sendKitchenMutation.isPending}
+              onClick={() => sendKitchenMutation.mutate()}
+            >
+              {sendKitchenMutation.isPending ? 'Envoi...' : 'Renvoyer en cuisine'}
             </Button>
           )}
           <Button variant="outline" size="sm" onClick={() => navigate(-1)}>

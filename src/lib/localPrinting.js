@@ -6,12 +6,29 @@ initQzSecurity();
 let qzConnectPromise = null;
 let qzPrintQueue = Promise.resolve();
 
-const ensureQzConnected = async () => {
+const withTimeout = (promise, ms, label) => {
+    let timer;
+    return Promise.race([
+        promise,
+        new Promise((_, reject) => {
+            timer = setTimeout(() => reject(new Error(`${label} (délai dépassé ${ms / 1000}s)`)), ms);
+        }),
+    ]).finally(() => clearTimeout(timer));
+};
+
+const ensureQzConnected = async (forceReconnect = false) => {
+    if (forceReconnect && qz.websocket.isActive()) {
+        try {
+            await withTimeout(qz.websocket.disconnect(), 2000, 'Déconnexion QZ Tray');
+        } catch {
+            // ignore disconnect errors
+        }
+    }
     if (qz.websocket.isActive()) {
         return;
     }
     if (!qzConnectPromise) {
-        qzConnectPromise = qz.websocket.connect().finally(() => {
+        qzConnectPromise = withTimeout(qz.websocket.connect(), 8000, 'Connexion QZ Tray').finally(() => {
             qzConnectPromise = null;
         });
     }
@@ -308,27 +325,36 @@ export const printToLocalDevice = async (ticketHtml, destination, config) => {
         // On suppose que QZ Tray est installé et lancé sur le PC de caisse.
         // Note: QZ Tray requiert la librairie qz-print.js injectée dans le projet.
         if (window.qz) {
-            qzPrintQueue = qzPrintQueue.then(async () => {
-                try {
-                    initQzSecurity();
-                    await ensureQzConnected();
+            const job = qzPrintQueue.then(async () => {
+                initQzSecurity();
+                const targetPrinter = printerName || printerIp;
+                const widthCols = config?.receipt_width === '58mm' ? 32 : 42;
+                const escPosData = htmlToEscPos(ticketHtml, widthCols);
 
-                    // Impression RAW ESC/POS native vers QZ Tray (garanti non-blanc sur Birch / POS80 / 58mm)
-                    const targetPrinter = printerName || printerIp;
-                    const widthCols = config?.receipt_width === '58mm' ? 32 : 42;
-                    const escPosData = htmlToEscPos(ticketHtml, widthCols);
-
+                const runPrint = async (forceReconnect = false) => {
+                    await ensureQzConnected(forceReconnect);
                     const configQz = qz.configs.create(targetPrinter);
-                    await qz.print(configQz, escPosData);
+                    await withTimeout(qz.print(configQz, escPosData), 12000, `Impression ${destination}`);
+                };
+
+                try {
+                    try {
+                        await runPrint(false);
+                    } catch (firstErr) {
+                        console.warn(`Nouvelle tentative QZ Tray pour ${destination} après erreur:`, firstErr);
+                        await new Promise((r) => setTimeout(r, 300));
+                        await runPrint(true);
+                    }
                     console.log(`Impression QZ Tray (RAW ESC/POS ${widthCols}col) réussie pour ${destination} sur "${targetPrinter}"`);
                 } catch (err) {
                     console.error("Erreur QZ Tray:", err);
                     let dispo = '';
-                    try { dispo = (await qz.printers.find()).join(' | '); } catch (e) { /* ignore */ }
-                    window.alert(`Impression ${destination.toUpperCase()} impossible.\nImprimante demandée : "${printerName || printerIp}"\nErreur : ${err?.message || err}\n\nImprimantes détectées sur ce PC :\n${dispo || '(aucune)'}\n\nCopiez le nom exact dans Paramètres > Imprimantes (Nom QZ Tray).`);
+                    try { dispo = (await withTimeout(qz.printers.find(), 3000, 'Recherche imprimantes')).join(' | '); } catch (e) { /* ignore */ }
+                    window.alert(`Impression ${destination.toUpperCase()} impossible.\nImprimante demandée : "${targetPrinter}"\nErreur : ${err?.message || err}\n\nImprimantes détectées sur ce PC :\n${dispo || '(aucune)'}\n\nCopiez le nom exact dans Paramètres > Imprimantes (Nom QZ Tray).`);
                 }
             });
-            await qzPrintQueue;
+            qzPrintQueue = job.catch(() => {});
+            await job;
             
         } else {
             // Fallback : Si ni Android ni QZ, on ouvre juste une fenêtre d'impression standard
